@@ -1,6 +1,5 @@
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { GatewayClientRequestTimeoutError } from "../../packages/gateway-client/src/request-error.js";
 import type { UpdateRunParams } from "../../packages/gateway-protocol/src/index.js";
 import { GATEWAY_SERVER_CAPS } from "../../packages/gateway-protocol/src/server-capabilities.js";
 import { formatCliCommand } from "../cli/command-format.js";
@@ -676,39 +675,43 @@ async function followRun(
     sleep(Math.min(POLL_MS, remainingUpdateBudget(deadline)), undefined, { signal });
   try {
     while (remainingUpdateBudget(deadline) > 0) {
+      const poll = new AbortController();
+      let timer = setTimeout(() => poll.abort(), 10_000);
       try {
         await callGatewayBeforeDeadline(deadline, {
           ...connection,
           method: "update.runs.get",
           params: { runId },
-          timeoutMs: 10_000,
-          signal: interrupt.signal,
+          signal: AbortSignal.any([interrupt.signal, poll.signal]),
           onResponse: async (request, signal, first) => {
             // SAFETY: onResponse receives the update.runs.get reply from this authenticated call.
             let response = first as { run: UpdateRunRecord | null };
             for (;;) {
+              clearTimeout(timer);
               record = response.run ?? prepared;
               if (record && !logProgress(record)) {
                 return;
               }
               await pause(signal);
               requireUpdateBudget(deadline);
+              timer = setTimeout(() => poll.abort(), 10_000);
               response = await request<{ run: UpdateRunRecord | null }>(
                 "update.runs.get",
                 { runId },
-                { signal, timeoutMs: 10_000 },
+                { signal, timeoutMs: null },
               );
             }
           },
         });
         return record;
       } catch (error) {
+        clearTimeout(timer);
         interrupt.signal.throwIfAborted();
         if (error === deadline.expired) {
           break;
         }
         const restarting =
-          error instanceof GatewayClientRequestTimeoutError ||
+          poll.signal.aborted ||
           isGatewayTransportError(error) ||
           (error instanceof GatewayClientRequestError &&
             error.retryable &&

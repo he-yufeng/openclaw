@@ -247,8 +247,7 @@ export async function retireDeadUpdateLock(
 
 export async function switchLink(target: string, prefix = resolvePrefix()): Promise<void> {
   const slot = path.join(prefix, "openclaw");
-  const current = await fs.lstat(slot).catch(ignoreMissingPath);
-  if (!current) {
+  if (!(await fs.lstat(slot).catch(ignoreMissingPath))) {
     const temporary = path.join(prefix, `.openclaw.release-link-${process.pid}-${randomUUID()}`);
     await fs.symlink(path.resolve(prefix, target), temporary, "junction");
     await fs.rename(temporary, slot);

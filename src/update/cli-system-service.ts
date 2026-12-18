@@ -75,8 +75,7 @@ async function answersStarted(host: string, port: number): Promise<boolean> {
 async function findStartedGatewayPort(mainPid: string): Promise<number | undefined> {
   const listening = new Map<string, { host: string; port: number }>();
   for (const table of ["/proc/net/tcp", "/proc/net/tcp6"]) {
-    const rows = await fs.readFile(table, "utf8").catch(() => "");
-    for (const row of rows.split("\n").slice(1)) {
+    for (const row of (await fs.readFile(table, "utf8").catch(() => "")).split("\n").slice(1)) {
       const fields = row.trim().split(/\s+/u);
       const [address = "", port = ""] = (fields[1] ?? "").split(":");
       const inode = fields[9];

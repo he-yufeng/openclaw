@@ -221,8 +221,7 @@ export async function retireNodeOnlyPendingTrial(
 }
 
 async function sameUpdateStateDirectory(left: string, right: string): Promise<boolean> {
-  const a = resolveUpdateSqlitePath(left);
-  const b = resolveUpdateSqlitePath(right);
+  const [a, b] = [resolveUpdateSqlitePath(left), resolveUpdateSqlitePath(right)];
   if (a === b) {
     return true;
   }

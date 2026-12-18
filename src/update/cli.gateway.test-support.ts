@@ -221,6 +221,48 @@ export function registerReleaseUpdateGatewayTests(context: () => GatewayTestCont
   );
 
   it(
+    "keeps one progress socket across more than ten seconds of polling",
+    { timeout: 25_000 },
+    async ({ signal }) => {
+      const sockets = new Set<WebSocket>();
+      const closed = new Map<WebSocket, Promise<unknown[]>>();
+      let running: UpdateRunRecord;
+      let polls = 0;
+      await withWireGateway(
+        {
+          handleRequest: (request) => {
+            if (request.method !== "update.runs.get") {
+              return false;
+            }
+            sockets.add(request.ws);
+            if (!closed.has(request.ws)) {
+              closed.set(request.ws, once(request.ws, "close"));
+            }
+            polls++;
+            if (polls < 7) {
+              sendMinimalGatewayResponse(request.ws, request.id, { run: running });
+              return true;
+            }
+            return false;
+          },
+        },
+        async (peer) => {
+          running = { ...peer.output, status: "running", phase: "staging" };
+          await peer.update({ timeoutMs: 20_000 });
+          await withinTest(Promise.all(closed.values()), signal);
+          expect(polls).toBe(7);
+          expect(sockets.size).toBe(1);
+          expect(peer.requests).toEqual(["update.run", ...Array(7).fill("update.runs.get")]);
+          expect(peer.tokens).toEqual(Array(2).fill("wire-test-token"));
+          expect(peer.tokenReads()).toBe(1);
+          expect(peer.json).toEqual([peer.output]);
+          expect(process.exitCode).toBe(0);
+        },
+      );
+    },
+  );
+
+  it(
     "reconnects when the first progress read stalls past ten seconds",
     { timeout: 30_000 },
     async ({ signal }) => {
