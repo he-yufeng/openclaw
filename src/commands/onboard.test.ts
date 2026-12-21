@@ -21,6 +21,7 @@ type ProviderAuthMethodNonInteractiveValidationContext = Parameters<
 const mocks = vi.hoisted(() => ({
   runInteractiveSetup: vi.fn(async () => {}),
   runGuidedOnboarding: vi.fn(async () => {}),
+  runGuidedOnboardingHandoff: vi.fn(async () => {}),
   runNonInteractiveSetup: vi.fn(async () => {}),
   hasInteractiveOnboardingTty: vi.fn(() => true),
   resolvePluginProviders: vi.fn((): ProviderPlugin[] => [
@@ -71,7 +72,10 @@ vi.mock("./onboard-interactive.js", () => {
 
 // mock-isolation: Record dispatch without starting guided onboarding or provider discovery.
 vi.mock("./onboard-guided.js", () => {
-  return { runGuidedOnboarding: mocks.runGuidedOnboarding };
+  return {
+    runGuidedOnboarding: mocks.runGuidedOnboarding,
+    runGuidedOnboardingSetup: mocks.runGuidedOnboarding,
+  };
 });
 
 // mock-isolation: Record dispatch without applying setup configuration or credentials.
@@ -81,6 +85,7 @@ vi.mock("./onboard-non-interactive.js", () => {
 
 vi.mock("./onboard-interactive-runner.js", () => ({
   hasInteractiveOnboardingTty: mocks.hasInteractiveOnboardingTty,
+  runGuidedOnboardingHandoff: mocks.runGuidedOnboardingHandoff,
 }));
 
 vi.mock("../config/config.js", () => ({
@@ -789,6 +794,35 @@ describe("setupWizardCommand", () => {
 
     expect(mocks.runGuidedOnboarding).toHaveBeenCalledWith(opts, runtime);
     expect(mocks.runInteractiveSetup).not.toHaveBeenCalled();
+  });
+
+  it("releases the setup target lock before running the guided handoff", async () => {
+    let lockHeld = false;
+    mocks.withSetupMigrationTargetLock.mockImplementationOnce(async (_stateDir, run) => {
+      lockHeld = true;
+      try {
+        return await run();
+      } finally {
+        lockHeld = false;
+      }
+    });
+    mocks.runGuidedOnboarding.mockImplementationOnce(async () => {
+      expect(lockHeld).toBe(true);
+      return { next: "foreground-gateway", firstRunChat: true };
+    });
+    mocks.runGuidedOnboardingHandoff.mockImplementationOnce(async () => {
+      expect(lockHeld).toBe(false);
+    });
+
+    const runtime = await runSetup({});
+
+    expect(mocks.runGuidedOnboarding).toHaveBeenCalledOnce();
+    expect(mocks.runGuidedOnboardingHandoff).toHaveBeenCalledExactlyOnceWith(
+      { next: "foreground-gateway", firstRunChat: true },
+      {},
+      runtime,
+      {},
+    );
   });
 
   it.each([["--custom-text-input", { customImageInput: false }]])(

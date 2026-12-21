@@ -11,7 +11,10 @@ const handleReset = vi.hoisted(() => vi.fn());
 const targetLock = vi.hoisted(() => vi.fn());
 
 vi.mock("./onboard-interactive.js", () => ({ runInteractiveSetup: runSetup }));
-vi.mock("./onboard-guided.js", () => ({ runGuidedOnboarding: runSetup }));
+vi.mock("./onboard-guided.js", () => ({
+  runGuidedOnboarding: runSetup,
+  runGuidedOnboardingSetup: runSetup,
+}));
 vi.mock("./onboard-non-interactive.js", () => ({ runNonInteractiveSetup: runSetup }));
 vi.mock("./onboard-interactive-runner.js", () => ({ hasInteractiveOnboardingTty: () => true }));
 vi.mock("./onboard-helpers.js", () => ({ DEFAULT_WORKSPACE: "/tmp/workspace", handleReset }));

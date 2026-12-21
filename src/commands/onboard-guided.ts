@@ -700,19 +700,28 @@ async function runGuidedOnboardingFlow(
   };
 }
 
-export async function runGuidedOnboarding(
+export async function runGuidedOnboardingSetup(
   opts: OnboardOptions,
   runtime: RuntimeEnv,
   deps: GuidedOnboardingDeps = {},
-): Promise<void> {
+): Promise<GuidedOnboardingHandoff | null> {
   if (!hasInteractiveOnboardingTty()) {
     runtime.error(t("wizard.guided.ttyRequired"));
     runtime.exit(1);
-    return;
+    return null;
   }
   const state: { handoff: GuidedOnboardingHandoff | null } = { handoff: null };
   await runInteractiveOnboarding(async () => {
     state.handoff = await runGuidedOnboardingFlow(opts, runtime, deps);
   }, runtime);
-  await runGuidedOnboardingHandoff(state.handoff, opts, runtime, deps);
+  return state.handoff;
+}
+
+export async function runGuidedOnboarding(
+  opts: OnboardOptions,
+  runtime: RuntimeEnv,
+  deps: GuidedOnboardingDeps = {},
+): Promise<void> {
+  const handoff = await runGuidedOnboardingSetup(opts, runtime, deps);
+  await runGuidedOnboardingHandoff(handoff, opts, runtime, deps);
 }

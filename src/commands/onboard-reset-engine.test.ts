@@ -45,9 +45,10 @@ it.each(["config+creds+sessions", "config"] as const)("selects SQLite: %s", asyn
       plugins: { enabled: false },
     });
     const cleanup = mockCleanup(state.configPath);
-    const setup = vi.spyOn(guided, "runGuidedOnboarding").mockImplementation(async () => {
+    const setup = vi.spyOn(guided, "runGuidedOnboardingSetup").mockImplementation(async () => {
       expect(getScopedDatabaseEngineSelection()).toBeUndefined();
       expect(getDatabaseEngineSelection()?.effectiveEngines.state).toBe("sqlite");
+      return null;
     });
     await setupWizardCommand({ reset: true, resetScope: scope }, createTestRuntime());
     [cleanup, setup].forEach((mock) => expect(mock).toHaveBeenCalledOnce());
@@ -80,13 +81,14 @@ it.each([
     }
     const before = await fs.readFile(state.configPath, "utf8");
     const cleanup = mockCleanup(state.configPath);
-    const setup = vi.spyOn(guided, "runGuidedOnboarding").mockImplementation(async () => {
+    const setup = vi.spyOn(guided, "runGuidedOnboardingSetup").mockImplementation(async () => {
       beginLocalOnboarding({
         configPath: state.configPath,
         workspace: state.workspaceDir,
         securityAcknowledgedAt: "2026-01-01T00:00:00.000Z",
         runId: "post-reset-onboarding",
       });
+      return null;
     });
     const runtime = createTestRuntime();
     await setupWizardCommand({ reset: true, resetScope: scope }, runtime);

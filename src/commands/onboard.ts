@@ -25,6 +25,7 @@ import { formatAuthChoiceChoicesForCli } from "./auth-choice-options.js";
 import { GENERIC_PROVIDER_AUTH_CHOICES } from "./auth-choice-options.static.js";
 import { resolveOnboardingSetupTarget } from "./onboard-agent-target.js";
 import { DEFAULT_WORKSPACE, handleReset } from "./onboard-helpers.js";
+import type { GuidedOnboardingHandoff } from "./onboard-interactive-runner.js";
 import { hasInteractiveOnboardingTty } from "./onboard-interactive-runner.js";
 import { inferAuthChoiceFromFlags } from "./onboard-non-interactive/local/auth-choice-inference.js";
 import { applyNonInteractiveGatewayConfig } from "./onboard-non-interactive/local/gateway-config.js";
@@ -573,11 +574,14 @@ export async function setupWizardCommand(
     }
   }
 
+  const guidedSetup =
+    !normalizedOpts.nonInteractive && !wantsClassicInteractiveSetup(normalizedOpts);
   const runSetup = normalizedOpts.nonInteractive
     ? (await import("./onboard-non-interactive.js")).runNonInteractiveSetup
     : wantsClassicInteractiveSetup(normalizedOpts)
       ? (await import("./onboard-interactive.js")).runInteractiveSetup
-      : (await import("./onboard-guided.js")).runGuidedOnboarding;
+      : null;
+  let guidedHandoff: GuidedOnboardingHandoff | null = null;
 
   const runSetupAfterOptionalReset = async () => {
     if (normalizedOpts.reset) {
@@ -665,7 +669,18 @@ export async function setupWizardCommand(
       await prepareCliDatabaseEngine(["node", "openclaw", "onboard"]);
     }
 
-    await runSetup(normalizedOpts, runtime);
+    if (guidedSetup) {
+      const { runGuidedOnboardingSetup } = await import("./onboard-guided.js");
+      guidedHandoff = await runGuidedOnboardingSetup(normalizedOpts, runtime);
+      return;
+    }
+    if (runSetup) {
+      await runSetup(normalizedOpts, runtime);
+    }
   };
   await withSetupMigrationTargetLock(resolveStateDir(), runSetupAfterOptionalReset);
+  if (guidedSetup && guidedHandoff) {
+    const { runGuidedOnboardingHandoff } = await import("./onboard-interactive-runner.js");
+    await runGuidedOnboardingHandoff(guidedHandoff, normalizedOpts, runtime, {});
+  }
 }
